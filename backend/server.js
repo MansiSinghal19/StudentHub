@@ -3,56 +3,103 @@ const pool = require("./db");
 const app = express();
 const PORT = 3000;
 
+// Login Din 6 mein banega. Tab tak sab data user 1 (Dev User) ka hai.
+const TEMP_USER_ID = 1;
+
+const TASK_COLUMNS = `id, title, priority, COALESCE(due_date::text, '') AS "dueDate", completed`;
+
 app.use(express.json());
 
-let tasks = [
-  { id: 1, title: "Finish DBMS assignment", priority: "high", dueDate: "2026-12-05", completed: false },
-  { id: 2, title: "Revise DSA", priority: "medium", dueDate: "2026-12-07", completed: false },
-];
-let nextId = 3;
-
-app.get("/api/tasks", (req, res) => {
-  res.json(tasks);
+// READ: saare tasks
+app.get("/api/tasks", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT ${TASK_COLUMNS} FROM tasks WHERE user_id = $1 ORDER BY id`,
+      [TEMP_USER_ID]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ error: "Server error" });
+  }
 });
 
-app.post("/api/tasks", (req, res) => {
+// CREATE: naya task
+app.post("/api/tasks", async (req, res) => {
   const { title, priority, dueDate } = req.body;
   if (!title || !title.trim()) {
     return res.status(400).json({ error: "Title is required" });
   }
-  const task = {
-    id: nextId++,
-    title: title.trim(),
-    priority: priority || "medium",
-    dueDate: dueDate || "",
-    completed: false,
-  };
-  tasks.push(task);
-  res.status(201).json(task);
+  try {
+    const result = await pool.query(
+      `INSERT INTO tasks (user_id, title, priority, due_date)
+       VALUES ($1, $2, $3, $4)
+       RETURNING ${TASK_COLUMNS}`,
+      [TEMP_USER_ID, title.trim(), priority || "medium", dueDate || null]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ error: "Server error" });
+  }
 });
 
-app.patch("/api/tasks/:id", (req, res) => {
+// UPDATE: edit ya complete
+app.patch("/api/tasks/:id", async (req, res) => {
   const id = Number(req.params.id);
-  const task = tasks.find((t) => t.id === id);
-  if (!task) {
-    return res.status(404).json({ error: "Task not found" });
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ error: "Invalid task id" });
   }
-  const { title, priority, dueDate, completed } = req.body;
-  if (title !== undefined) task.title = title;
-  if (priority !== undefined) task.priority = priority;
-  if (dueDate !== undefined) task.dueDate = dueDate;
-  if (completed !== undefined) task.completed = completed;
-  res.json(task);
+  try {
+    const existing = await pool.query(
+      `SELECT title, priority, due_date::text AS due_date, completed
+       FROM tasks WHERE id = $1 AND user_id = $2`,
+      [id, TEMP_USER_ID]
+    );
+    if (existing.rowCount === 0) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+    const current = existing.rows[0];
+    const body = req.body;
+
+    const title = body.title !== undefined ? body.title : current.title;
+    const priority = body.priority !== undefined ? body.priority : current.priority;
+    const dueDate = body.dueDate !== undefined ? (body.dueDate || null) : current.due_date;
+    const completed = body.completed !== undefined ? body.completed : current.completed;
+
+    const result = await pool.query(
+      `UPDATE tasks
+       SET title = $1, priority = $2, due_date = $3, completed = $4
+       WHERE id = $5 AND user_id = $6
+       RETURNING ${TASK_COLUMNS}`,
+      [title, priority, dueDate, completed, id, TEMP_USER_ID]
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ error: "Server error" });
+  }
 });
 
-app.delete("/api/tasks/:id", (req, res) => {
+// DELETE: task hatana
+app.delete("/api/tasks/:id", async (req, res) => {
   const id = Number(req.params.id);
-  const index = tasks.findIndex((t) => t.id === id);
-  if (index === -1) {
-    return res.status(404).json({ error: "Task not found" });
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ error: "Invalid task id" });
   }
-  tasks.splice(index, 1);
-  res.json({ message: "Task deleted" });
+  try {
+    const result = await pool.query(
+      "DELETE FROM tasks WHERE id = $1 AND user_id = $2",
+      [id, TEMP_USER_ID]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+    res.json({ message: "Task deleted" });
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ error: "Server error" });
+  }
 });
 
 app.get("/api/health/db", async (req, res) => {
