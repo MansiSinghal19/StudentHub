@@ -1,4 +1,5 @@
 const express = require("express");
+const pool = require("./db");
 const app = express();
 const PORT = 3000;
 
@@ -10,12 +11,10 @@ let tasks = [
 ];
 let nextId = 3;
 
-// READ: saare tasks
 app.get("/api/tasks", (req, res) => {
   res.json(tasks);
 });
 
-// CREATE: naya task
 app.post("/api/tasks", (req, res) => {
   const { title, priority, dueDate } = req.body;
   if (!title || !title.trim()) {
@@ -32,7 +31,6 @@ app.post("/api/tasks", (req, res) => {
   res.status(201).json(task);
 });
 
-// UPDATE: edit ya complete
 app.patch("/api/tasks/:id", (req, res) => {
   const id = Number(req.params.id);
   const task = tasks.find((t) => t.id === id);
@@ -47,7 +45,6 @@ app.patch("/api/tasks/:id", (req, res) => {
   res.json(task);
 });
 
-// DELETE: task hatana
 app.delete("/api/tasks/:id", (req, res) => {
   const id = Number(req.params.id);
   const index = tasks.findIndex((t) => t.id === id);
@@ -56,6 +53,16 @@ app.delete("/api/tasks/:id", (req, res) => {
   }
   tasks.splice(index, 1);
   res.json({ message: "Task deleted" });
+});
+
+app.get("/api/health/db", async (req, res) => {
+  try {
+    const result = await pool.query("SELECT NOW() AS time");
+    res.json({ status: "ok", time: result.rows[0].time });
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ status: "error", error: "Database connection failed" });
+  }
 });
 
 app.get("/api/health", (req, res) => {
