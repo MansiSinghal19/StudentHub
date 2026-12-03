@@ -1,6 +1,8 @@
 const express = require("express");
 const pool = require("./db");
 const coursesRouter = require("./routes/courseRoutes");
+const timetableRouter = require("./routes/timetableRoutes");     
+const attendanceRouter = require("./routes/attendanceRoutes");
 const app = express();
 const PORT = 3000;
 
@@ -11,6 +13,8 @@ const TASK_COLUMNS = `id, title, priority, COALESCE(due_date::text, '') AS "dueD
 
 app.use(express.json());
 app.use("/api/courses", coursesRouter);
+app.use("/api/timetable", timetableRouter);           
+app.use("/api/attendance", attendanceRouter);  
 // READ: saare tasks
 app.get("/api/tasks", async (req, res) => {
   try {
