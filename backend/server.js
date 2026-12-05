@@ -5,6 +5,12 @@ const timetableRouter = require("./routes/timetableRoutes");
 const attendanceRouter = require("./routes/attendanceRoutes");
 const noteRouter = require("./routes/noteRoutes");
 const eventRouter = require("./routes/eventRoutes");
+const authRouter = require("./routes/authRoutes");
+
+if (!process.env.JWT_SECRET) {
+  console.error("JWT_SECRET is missing in .env");
+  process.exit(1);
+}
 const app = express();
 const PORT = 3000;
 
@@ -14,6 +20,7 @@ const TEMP_USER_ID = 1;
 const TASK_COLUMNS = `id, title, priority, COALESCE(due_date::text, '') AS "dueDate", completed`;
 
 app.use(express.json());
+app.use("/api/auth", authRouter);
 app.use("/api/courses", coursesRouter);
 app.use("/api/timetable", timetableRouter);           
 app.use("/api/attendance", attendanceRouter); 
