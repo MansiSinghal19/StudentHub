@@ -3,8 +3,6 @@ const pool = require("../db");
 
 const router = express.Router();
 
-// Login Din 5 mein banega. Tab tak sab data user 1 (Dev User) ka hai.
-const TEMP_USER_ID = 1;
 
 // Frontend ke options: event wale din, 1 din pehle, 2 din pehle, 1 hafta pehle
 const REMINDERS = [0, 1, 2, 7];
@@ -27,7 +25,7 @@ router.get("/", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT ${COLUMNS} FROM calendar_events WHERE user_id = $1 ORDER BY event_date, id`,
-      [TEMP_USER_ID]
+      [req.user.id]
     );
     res.json(result.rows);
   } catch (err) {
@@ -49,7 +47,7 @@ router.post("/", async (req, res) => {
       `INSERT INTO calendar_events (user_id, title, description, event_date, reminder)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING ${COLUMNS}`,
-      [TEMP_USER_ID, String(title).trim(), description || null, date, reminder]
+      [req.user.id, String(title).trim(), description || null, date, reminder]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -67,7 +65,7 @@ router.patch("/:id", async (req, res) => {
   try {
     const existing = await pool.query(
       `SELECT ${COLUMNS} FROM calendar_events WHERE id = $1 AND user_id = $2`,
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (existing.rowCount === 0) {
       return res.status(404).json({ error: "Event not found" });
@@ -89,7 +87,7 @@ router.patch("/:id", async (req, res) => {
        SET title = $1, description = $2, event_date = $3, reminder = $4
        WHERE id = $5 AND user_id = $6
        RETURNING ${COLUMNS}`,
-      [String(merged.title).trim(), merged.description || null, merged.date, merged.reminder, id, TEMP_USER_ID]
+      [String(merged.title).trim(), merged.description || null, merged.date, merged.reminder, id, req.user.id]
     );
     res.json(result.rows[0]);
   } catch (err) {
@@ -107,7 +105,7 @@ router.delete("/:id", async (req, res) => {
   try {
     const result = await pool.query(
       "DELETE FROM calendar_events WHERE id = $1 AND user_id = $2",
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Event not found" });

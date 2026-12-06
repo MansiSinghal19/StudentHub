@@ -3,8 +3,6 @@ const pool = require("../db");
 
 const router = express.Router();
 
-// Login Din 5 mein banega. Tab tak sab data user 1 (Dev User) ka hai.
-const TEMP_USER_ID = 1;
 
 const TYPES = ["subject", "personal"];
 
@@ -13,7 +11,7 @@ const COLUMNS = `id, type, course_id AS "courseId", title, content,
   to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updatedAt"`;
 
 // Personal note ka courseId hamesha null. Subject note ka course check hota hai.
-async function resolveCourse(type, courseId) {
+async function resolveCourse(type, courseId ,userId) {
   if (type !== "subject" || courseId === undefined || courseId === null || courseId === "") {
     return { value: null };
   }
@@ -23,7 +21,7 @@ async function resolveCourse(type, courseId) {
   }
   const found = await pool.query(
     "SELECT 1 FROM courses WHERE id = $1 AND user_id = $2",
-    [id, TEMP_USER_ID]
+    [id, userId]
   );
   if (found.rowCount === 0) {
     return { error: "Course not found" };
@@ -43,7 +41,7 @@ router.get("/", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT ${COLUMNS} FROM notes WHERE user_id = $1 ORDER BY id`,
-      [TEMP_USER_ID]
+      [req.user.id]
     );
     res.json(result.rows);
   } catch (err) {
@@ -60,7 +58,7 @@ router.post("/", async (req, res) => {
     return res.status(400).json({ error: problem });
   }
   try {
-    const course = await resolveCourse(type, courseId);
+    const course = await resolveCourse(type, courseId , req.user.id);
     if (course.error) {
       return res.status(400).json({ error: course.error });
     }
@@ -68,7 +66,7 @@ router.post("/", async (req, res) => {
       `INSERT INTO notes (user_id, type, course_id, title, content)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING ${COLUMNS}`,
-      [TEMP_USER_ID, type, course.value, String(title).trim(), String(content).trim()]
+      [req.user.id, type, course.value, String(title).trim(), String(content).trim()]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -86,7 +84,7 @@ router.patch("/:id", async (req, res) => {
   try {
     const existing = await pool.query(
       `SELECT ${COLUMNS} FROM notes WHERE id = $1 AND user_id = $2`,
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (existing.rowCount === 0) {
       return res.status(404).json({ error: "Note not found" });
@@ -103,7 +101,7 @@ router.patch("/:id", async (req, res) => {
     if (problem) {
       return res.status(400).json({ error: problem });
     }
-    const course = await resolveCourse(merged.type, merged.courseId);
+    const course = await resolveCourse(merged.type, merged.courseId , req.user.id);
     if (course.error) {
       return res.status(400).json({ error: course.error });
     }
@@ -112,7 +110,7 @@ router.patch("/:id", async (req, res) => {
        SET type = $1, course_id = $2, title = $3, content = $4, updated_at = NOW()
        WHERE id = $5 AND user_id = $6
        RETURNING ${COLUMNS}`,
-      [merged.type, course.value, String(merged.title).trim(), String(merged.content).trim(), id, TEMP_USER_ID]
+      [merged.type, course.value, String(merged.title).trim(), String(merged.content).trim(), id, req.user.id]
     );
     res.json(result.rows[0]);
   } catch (err) {
@@ -130,7 +128,7 @@ router.delete("/:id", async (req, res) => {
   try {
     const result = await pool.query(
       "DELETE FROM notes WHERE id = $1 AND user_id = $2",
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Note not found" });

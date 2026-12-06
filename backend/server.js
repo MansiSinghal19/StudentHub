@@ -6,6 +6,7 @@ const attendanceRouter = require("./routes/attendanceRoutes");
 const noteRouter = require("./routes/noteRoutes");
 const eventRouter = require("./routes/eventRoutes");
 const authRouter = require("./routes/authRoutes");
+const requireAuth = require("./middleware/authMiddleware");
 
 if (!process.env.JWT_SECRET) {
   console.error("JWT_SECRET is missing in .env");
@@ -14,24 +15,23 @@ if (!process.env.JWT_SECRET) {
 const app = express();
 const PORT = 3000;
 
-// Login Din 6 mein banega. Tab tak sab data user 1 (Dev User) ka hai.
-const TEMP_USER_ID = 1;
 
 const TASK_COLUMNS = `id, title, priority, COALESCE(due_date::text, '') AS "dueDate", completed`;
 
 app.use(express.json());
 app.use("/api/auth", authRouter);
-app.use("/api/courses", coursesRouter);
-app.use("/api/timetable", timetableRouter);           
-app.use("/api/attendance", attendanceRouter); 
-app.use("/api/notes", noteRouter);
-app.use("/api/events", eventRouter); 
+app.use("/api/tasks", requireAuth);
+app.use("/api/courses", requireAuth, coursesRouter);
+app.use("/api/timetable", requireAuth, timetableRouter);
+app.use("/api/attendance", requireAuth, attendanceRouter);
+app.use("/api/notes", requireAuth, noteRouter);
+app.use("/api/events", requireAuth, eventRouter);
 // READ: saare tasks
 app.get("/api/tasks", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT ${TASK_COLUMNS} FROM tasks WHERE user_id = $1 ORDER BY id`,
-      [TEMP_USER_ID]
+      [req.user.id]
     );
     res.json(result.rows);
   } catch (err) {
@@ -51,7 +51,7 @@ app.post("/api/tasks", async (req, res) => {
       `INSERT INTO tasks (user_id, title, priority, due_date)
        VALUES ($1, $2, $3, $4)
        RETURNING ${TASK_COLUMNS}`,
-      [TEMP_USER_ID, title.trim(), priority || "medium", dueDate || null]
+      [req.user.id, title.trim(), priority || "medium", dueDate || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -70,7 +70,7 @@ app.patch("/api/tasks/:id", async (req, res) => {
     const existing = await pool.query(
       `SELECT title, priority, due_date::text AS due_date, completed
        FROM tasks WHERE id = $1 AND user_id = $2`,
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (existing.rowCount === 0) {
       return res.status(404).json({ error: "Task not found" });
@@ -88,7 +88,7 @@ app.patch("/api/tasks/:id", async (req, res) => {
        SET title = $1, priority = $2, due_date = $3, completed = $4
        WHERE id = $5 AND user_id = $6
        RETURNING ${TASK_COLUMNS}`,
-      [title, priority, dueDate, completed, id, TEMP_USER_ID]
+      [title, priority, dueDate, completed, id, req.user.id]
     );
     res.json(result.rows[0]);
   } catch (err) {
@@ -106,7 +106,7 @@ app.delete("/api/tasks/:id", async (req, res) => {
   try {
     const result = await pool.query(
       "DELETE FROM tasks WHERE id = $1 AND user_id = $2",
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Task not found" });

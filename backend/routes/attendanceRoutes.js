@@ -3,8 +3,6 @@ const pool = require("../db");
 
 const router = express.Router();
 
-// Login Din 5 mein banega. Tab tak sab data user 1 (Dev User) ka hai.
-const TEMP_USER_ID = 1;
 
 const STATUSES = ["Present", "Absent", "No Class"];
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -16,7 +14,7 @@ router.get("/", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT ${COLUMNS} FROM attendance_records WHERE user_id = $1 ORDER BY date, id`,
-      [TEMP_USER_ID]
+      [req.user.id]
     );
     res.json(result.rows);
   } catch (err) {
@@ -47,7 +45,7 @@ router.put("/", async (req, res) => {
        ON CONFLICT (user_id, record_id)
        DO UPDATE SET date = EXCLUDED.date, course = EXCLUDED.course, status = EXCLUDED.status
        RETURNING ${COLUMNS}`,
-      [TEMP_USER_ID, String(recordId).trim(), date, String(course).trim(), status]
+      [req.user.id, String(recordId).trim(), date, String(course).trim(), status]
     );
     res.json(result.rows[0]);
   } catch (err) {

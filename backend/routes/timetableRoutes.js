@@ -3,8 +3,6 @@ const pool = require("../db");
 
 const router = express.Router();
 
-// Login Din 5 mein banega. Tab tak sab data user 1 (Dev User) ka hai.
-const TEMP_USER_ID = 1;
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
@@ -28,7 +26,7 @@ router.get("/", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT ${COLUMNS} FROM timetable_entries WHERE user_id = $1 ORDER BY id`,
-      [TEMP_USER_ID]
+      [req.user.id]
     );
     res.json(result.rows);
   } catch (err) {
@@ -49,7 +47,7 @@ router.post("/", async (req, res) => {
       `INSERT INTO timetable_entries (user_id, day, course, teacher, start_time, end_time, room)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${COLUMNS}`,
-      [TEMP_USER_ID, day, String(course).trim(), teacher || null, startTime, endTime, room || null]
+      [req.user.id, day, String(course).trim(), teacher || null, startTime, endTime, room || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -67,7 +65,7 @@ router.patch("/:id", async (req, res) => {
   try {
     const existing = await pool.query(
       `SELECT ${COLUMNS} FROM timetable_entries WHERE id = $1 AND user_id = $2`,
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (existing.rowCount === 0) {
       return res.status(404).json({ error: "Timetable entry not found" });
@@ -91,7 +89,7 @@ router.patch("/:id", async (req, res) => {
        SET day = $1, course = $2, teacher = $3, start_time = $4, end_time = $5, room = $6
        WHERE id = $7 AND user_id = $8
        RETURNING ${COLUMNS}`,
-      [merged.day, String(merged.course).trim(), merged.teacher || null, merged.startTime, merged.endTime, merged.room || null, id, TEMP_USER_ID]
+      [merged.day, String(merged.course).trim(), merged.teacher || null, merged.startTime, merged.endTime, merged.room || null, id, req.user.id]
     );
     res.json(result.rows[0]);
   } catch (err) {
@@ -109,7 +107,7 @@ router.delete("/:id", async (req, res) => {
   try {
     const result = await pool.query(
       "DELETE FROM timetable_entries WHERE id = $1 AND user_id = $2",
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Timetable entry not found" });

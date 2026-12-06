@@ -3,8 +3,6 @@ const pool = require("../db");
 
 const router = express.Router();
 
-// Login Din 6 mein banega. Tab tak sab data user 1 (Dev User) ka hai.
-const TEMP_USER_ID = 1;
 
 const COURSE_COLUMNS = `id, name, code, instructor, credits::float AS credits, semester`;
 
@@ -13,7 +11,7 @@ router.get("/", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT ${COURSE_COLUMNS} FROM courses WHERE user_id = $1 ORDER BY id`,
-      [TEMP_USER_ID]
+      [req.user.id]
     );
     res.json(result.rows);
   } catch (err) {
@@ -37,7 +35,7 @@ router.post("/", async (req, res) => {
       `INSERT INTO courses (user_id, name, code, instructor, credits, semester)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING ${COURSE_COLUMNS}`,
-      [TEMP_USER_ID, String(name).trim(), code || null, instructor || null, creditsValue, semester || null]
+      [req.user.id, String(name).trim(), code || null, instructor || null, creditsValue, semester || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -55,7 +53,7 @@ router.patch("/:id", async (req, res) => {
   try {
     const existing = await pool.query(
       `SELECT ${COURSE_COLUMNS} FROM courses WHERE id = $1 AND user_id = $2`,
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (existing.rowCount === 0) {
       return res.status(404).json({ error: "Course not found" });
@@ -77,7 +75,7 @@ router.patch("/:id", async (req, res) => {
        SET name = $1, code = $2, instructor = $3, credits = $4, semester = $5
        WHERE id = $6 AND user_id = $7
        RETURNING ${COURSE_COLUMNS}`,
-      [name, code, instructor, credits, semester, id, TEMP_USER_ID]
+      [name, code, instructor, credits, semester, id, req.user.id]
     );
     res.json(result.rows[0]);
   } catch (err) {
@@ -95,7 +93,7 @@ router.delete("/:id", async (req, res) => {
   try {
     const result = await pool.query(
       "DELETE FROM courses WHERE id = $1 AND user_id = $2",
-      [id, TEMP_USER_ID]
+      [id, req.user.id]
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Course not found" });
