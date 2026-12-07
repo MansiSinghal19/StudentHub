@@ -19,8 +19,8 @@ const PORT = 3000;
 
 const TASK_COLUMNS = `id, title, priority, COALESCE(due_date::text, '') AS "dueDate", completed`;
 
-app.use(express.json());
 app.use(cors());
+app.use(express.json());
 app.use("/api/auth", authRouter);
 app.use("/api/tasks", requireAuth);
 app.use("/api/courses", requireAuth, coursesRouter);
