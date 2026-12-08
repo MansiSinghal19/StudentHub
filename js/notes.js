@@ -1,76 +1,42 @@
-console.log("Notes JavaScript is connected!");
-
-// NOTES DATA
+// NOTES DATA (server se aata hai)
 
 let notes = [];
-const savedNotes = localStorage.getItem("notes");
-
-if (savedNotes) {
-    notes = JSON.parse(savedNotes);
-}
-
-function saveNotes() {
-
-    localStorage.setItem(
-        "notes",
-        JSON.stringify(notes)
-    );
-}
 
 // HTML ELEMENTS
 
-const notesContainer =
-    document.getElementById("notes-container");
-
-const notesSearch =
-    document.getElementById("notes-search");
-
-const subjectNotesTab =
-    document.getElementById("subject-notes-tab");
-
-const personalNotesTab =
-    document.getElementById("personal-notes-tab");
-
-const addNoteButton =
-    document.getElementById("add-note-button");
-
-const noteModal =
-    document.getElementById("note-modal");
-
-const noteModalTitle =
-    document.getElementById("note-modal-title");
-
-const closeNoteModal =
-    document.getElementById("close-note-modal");
-
-const cancelNoteButton =
-    document.getElementById("cancel-note-button");
-
-const noteForm =
-    document.getElementById("note-form");
-
-const noteTypeInput =
-    document.getElementById("note-type-input");
-
-const noteCourseInput =
-    document.getElementById("note-course-input");
-
-const noteCourseGroup =
-    document.getElementById("note-course-group");
-
-const noteTitleInput =
-    document.getElementById("note-title-input");
-
-const noteContentInput =
-    document.getElementById("note-content-input");
-
-const saveNoteButton =
-    document.getElementById("save-note-button");
+const notesContainer = document.getElementById("notes-container");
+const notesSearch = document.getElementById("notes-search");
+const subjectNotesTab = document.getElementById("subject-notes-tab");
+const personalNotesTab = document.getElementById("personal-notes-tab");
+const addNoteButton = document.getElementById("add-note-button");
+const noteModal = document.getElementById("note-modal");
+const noteModalTitle = document.getElementById("note-modal-title");
+const closeNoteModal = document.getElementById("close-note-modal");
+const cancelNoteButton = document.getElementById("cancel-note-button");
+const noteForm = document.getElementById("note-form");
+const noteTypeInput = document.getElementById("note-type-input");
+const noteCourseInput = document.getElementById("note-course-input");
+const noteCourseGroup = document.getElementById("note-course-group");
+const noteTitleInput = document.getElementById("note-title-input");
+const noteContentInput = document.getElementById("note-content-input");
+const saveNoteButton = document.getElementById("save-note-button");
 
 // PAGE STATE
 
 let currentNoteType = "subject";
 let editingNoteId = null;
+
+// SERVER SE NOTES LAANA
+
+async function loadNotes() {
+    try {
+        notes = await api.get("/api/notes");
+    } catch (err) {
+        alert(err.message);
+        notes = [];
+    }
+    renderNotes();
+}
 
 // LOAD COURSES
 
@@ -80,28 +46,31 @@ function loadCourseOptions() {
         return;
     }
 
+    // jo course pehle se chuna hai use yaad rakhna
+    const previousValue = noteCourseInput.value;
+
     noteCourseInput.innerHTML = "";
 
-    const defaultOption =
-        document.createElement("option");
-
+    const defaultOption = document.createElement("option");
     defaultOption.value = "";
-
-    defaultOption.textContent =
-        "Select course";
-
-    noteCourseInput.appendChild(
-        defaultOption
-    );
+    defaultOption.textContent = "Select course";
+    noteCourseInput.appendChild(defaultOption);
 
     courses.forEach(function (course) {
-
         const option = document.createElement("option");
         option.value = course.id;
         option.textContent = course.name + " (" + course.code + ")";
         noteCourseInput.appendChild(option);
     });
+
+    noteCourseInput.value = previousValue;
 }
+
+// courses.js jab courses server se le aaye tab dropdown aur cards dobara bharo
+document.addEventListener("courses-loaded", function () {
+    loadCourseOptions();
+    renderNotes();
+});
 
 // SHOW / HIDE COURSE FIELD
 
@@ -119,7 +88,6 @@ function updateCourseField() {
 // OPEN ADD NOTE MODAL
 
 function openAddNoteModal() {
-
     editingNoteId = null;
     noteModalTitle.textContent = "Add Note";
     saveNoteButton.textContent = "Save Note";
@@ -128,13 +96,11 @@ function openAddNoteModal() {
     loadCourseOptions();
     updateCourseField();
     noteModal.style.display = "flex";
-
 }
 
 // OPEN EDIT NOTE MODAL
 
 function openEditNoteModal(note) {
-
     editingNoteId = note.id;
     noteModalTitle.textContent = "Edit Note";
     saveNoteButton.textContent = "Update Note";
@@ -150,7 +116,6 @@ function openEditNoteModal(note) {
 // CLOSE MODAL
 
 function closeNoteModalWindow() {
-
     noteModal.style.display = "none";
     noteForm.reset();
     editingNoteId = null;
@@ -170,13 +135,41 @@ function getCourseName(courseId) {
     return course ? course.name : "Unknown Course";
 }
 
+// DELETE NOTE
+
+async function deleteNote(note) {
+    const shouldDelete = confirm("Are you sure you want to delete this note?");
+
+    if (!shouldDelete) {
+        return;
+    }
+
+    try {
+        await api.delete("/api/notes/" + note.id);
+        notes = notes.filter(function (item) {
+            return item.id !== note.id;
+        });
+    } catch (err) {
+        alert(err.message);
+        return;
+    }
+
+    renderNotes();
+}
+
 // RENDER NOTES
 
 function renderNotes() {
     notesContainer.innerHTML = "";
 
     const searchText = notesSearch.value.trim().toLowerCase();
-    const filteredNotes = notes.filter(function (note) {
+
+    // naye notes upar (jo pehle bane wo neeche)
+    const sortedNotes = notes.slice().sort(function (first, second) {
+        return second.id - first.id;
+    });
+
+    const filteredNotes = sortedNotes.filter(function (note) {
         if (note.type !== currentNoteType) {
             return false;
         }
@@ -186,34 +179,26 @@ function renderNotes() {
                 ? getCourseName(note.courseId).toLowerCase()
                 : "";
 
-
         return (
             note.title.toLowerCase().includes(searchText) ||
             note.content.toLowerCase().includes(searchText) ||
             courseName.includes(searchText)
         );
-
     });
-
 
     // No notes message
 
     if (filteredNotes.length === 0) {
-
         const emptyMessage = document.createElement("div");
-
-        emptyMessage.classList.add(
-            "empty-notes-message"
-        );
+        emptyMessage.classList.add("empty-notes-message");
 
         const heading = document.createElement("h3");
-
-        heading.textContent = searchText? "No matching notes": "No notes yet";
+        heading.textContent = searchText ? "No matching notes" : "No notes yet";
 
         const paragraph = document.createElement("p");
-
-        paragraph.textContent = searchText ? "Try a different search term."
-                : 'Click "Add Note" to create your first note.';
+        paragraph.textContent = searchText
+            ? "Try a different search term."
+            : 'Click "Add Note" to create your first note.';
 
         emptyMessage.appendChild(heading);
         emptyMessage.appendChild(paragraph);
@@ -242,355 +227,163 @@ function renderNotes() {
         noteActions.classList.add("note-actions");
 
         const editButton = document.createElement("button");
-
         editButton.type = "button";
-
         editButton.classList.add("note-edit-button");
-
         editButton.textContent = "Edit";
-
         editButton.addEventListener("click", function () {
-                openEditNoteModal(note);
-            }
-        );
+            openEditNoteModal(note);
+        });
 
         const deleteButton = document.createElement("button");
-
         deleteButton.type = "button";
+        deleteButton.classList.add("note-delete-button");
+        deleteButton.textContent = "Delete";
+        deleteButton.addEventListener("click", function () {
+            deleteNote(note);
+        });
 
-        deleteButton.classList.add("note-delete-button" );
-
-        deleteButton.textContent ="Delete";
-
-        deleteButton.addEventListener( "click",function () {
-                const shouldDelete =
-                    confirm("Are you sure you want to delete this note?");
-
-                if (!shouldDelete) {
-                    return;
-                }
-
-                notes = notes.filter(function (item) {
-                    return item.id !== note.id;
-                });
-
-                saveNotes();
-                renderNotes();
-            }
-        );
-
-        noteActions.appendChild( editButton);
-
+        noteActions.appendChild(editButton);
         noteActions.appendChild(deleteButton);
 
         noteHeader.appendChild(noteTitle);
-
         noteHeader.appendChild(noteActions);
 
         // Note metadata
 
         const noteMeta = document.createElement("div");
-
         noteMeta.classList.add("note-meta");
 
-
         if (note.type === "subject") {
-
-            const courseText =
-                document.createElement("span");
-
-            courseText.textContent =
-                "Course: " +
-                getCourseName(note.courseId);
-
-            noteMeta.appendChild(
-                courseText
-            );
-
+            const courseText = document.createElement("span");
+            courseText.textContent = "Course: " + getCourseName(note.courseId);
+            noteMeta.appendChild(courseText);
         } else {
-
-            const personalText =
-                document.createElement("span");
-
-            personalText.textContent =
-                "Personal Note";
-
-            noteMeta.appendChild(
-                personalText
-            );
-
+            const personalText = document.createElement("span");
+            personalText.textContent = "Personal Note";
+            noteMeta.appendChild(personalText);
         }
 
-
-        const noteDate =
-            document.createElement("span");
-
-        noteDate.textContent =
-            new Date(
-                note.updatedAt ||
-                note.createdAt
-            ).toLocaleDateString();
-
-
-        noteMeta.appendChild(
-            noteDate
-        );
-
+        const noteDate = document.createElement("span");
+        noteDate.textContent = new Date(
+            note.updatedAt || note.createdAt
+        ).toLocaleDateString();
+        noteMeta.appendChild(noteDate);
 
         // Note content
 
-        const noteContent =
-            document.createElement("p");
-
-        noteContent.classList.add(
-            "note-content"
-        );
-
-        noteContent.textContent =
-            note.content;
-
+        const noteContent = document.createElement("p");
+        noteContent.classList.add("note-content");
+        noteContent.textContent = note.content;
 
         // Add everything to card
 
-        noteCard.appendChild(
-            noteHeader
-        );
+        noteCard.appendChild(noteHeader);
+        noteCard.appendChild(noteMeta);
+        noteCard.appendChild(noteContent);
 
-        noteCard.appendChild(
-            noteMeta
-        );
-
-        noteCard.appendChild(
-            noteContent
-        );
-
-
-        notesContainer.appendChild(
-            noteCard
-        );
-
+        notesContainer.appendChild(noteCard);
     });
-
 }
 
-
-// =========================
 // SWITCH NOTE TYPE
-// =========================
 
 function switchNoteType(type) {
-
     currentNoteType = type;
 
-
-    subjectNotesTab.classList.toggle(
-        "active",
-        type === "subject"
-    );
-
-
-    personalNotesTab.classList.toggle(
-        "active",
-        type === "personal"
-    );
-
+    subjectNotesTab.classList.toggle("active", type === "subject");
+    personalNotesTab.classList.toggle("active", type === "personal");
 
     renderNotes();
-
 }
 
-
-// =========================
 // ADD / UPDATE NOTE
-// =========================
 
-noteForm.addEventListener(
-    "submit",
-    function (event) {
+noteForm.addEventListener("submit", async function (event) {
 
-        event.preventDefault();
+    event.preventDefault();
 
+    const type = noteTypeInput.value;
+    const courseId = type === "subject" ? Number(noteCourseInput.value) : null;
+    const title = noteTitleInput.value.trim();
+    const content = noteContentInput.value.trim();
 
-        const type =
-            noteTypeInput.value;
+    if (!title || !content) {
+        return;
+    }
 
+    if (type === "subject" && !courseId) {
+        alert("Please select a course for a subject note.");
+        return;
+    }
 
-        const courseId =
-            type === "subject"
-                ? noteCourseInput.value
-                : null;
+    const data = {
+        type: type,
+        courseId: courseId,
+        title: title,
+        content: content,
+    };
 
+    // dobara click se duplicate note na bane
+    saveNoteButton.disabled = true;
 
-        const title =
-            noteTitleInput.value.trim();
-
-
-        const content =
-            noteContentInput.value.trim();
-
-
-        if (!title || !content) {
-            return;
-        }
-
-
-        const now =
-            new Date().toISOString();
-
-
-        // UPDATE
-
+    try {
         if (editingNoteId !== null) {
-
-            const noteToUpdate =
-                notes.find(function (note) {
-
-                    return note.id ===
-                        editingNoteId;
-
-                });
-
-
-            if (noteToUpdate) {
-
-                noteToUpdate.type =
-                    type;
-
-                noteToUpdate.courseId =
-                    courseId;
-
-                noteToUpdate.title =
-                    title;
-
-                noteToUpdate.content =
-                    content;
-
-                noteToUpdate.updatedAt =
-                    now;
-
+            // UPDATE
+            const updated = await api.patch("/api/notes/" + editingNoteId, data);
+            const index = notes.findIndex(function (note) {
+                return note.id === editingNoteId;
+            });
+            if (index !== -1) {
+                notes[index] = updated;
             }
-
+        } else {
+            // ADD
+            const created = await api.post("/api/notes", data);
+            notes.push(created);
         }
-
-
-        // ADD
-
-        else {
-
-            const newNote = {
-
-                id: Date.now(),
-
-                type: type,
-
-                courseId: courseId,
-
-                title: title,
-
-                content: content,
-
-                createdAt: now,
-
-                updatedAt: now
-
-            };
-
-
-            notes.unshift(
-                newNote
-            );
-
-        }
-
-
-        saveNotes();
-
-        currentNoteType = type;
-
-        closeNoteModalWindow();
-
-        switchNoteType(type);
-
+    } catch (err) {
+        alert(err.message);
+        saveNoteButton.disabled = false;
+        return;
     }
-);
 
+    saveNoteButton.disabled = false;
+    currentNoteType = type;
+    closeNoteModalWindow();
+    switchNoteType(type);
+});
 
-// =========================
 // EVENT LISTENERS
-// =========================
 
-addNoteButton.addEventListener(
-    "click",
-    openAddNoteModal
-);
+addNoteButton.addEventListener("click", openAddNoteModal);
+closeNoteModal.addEventListener("click", closeNoteModalWindow);
+cancelNoteButton.addEventListener("click", closeNoteModalWindow);
 
+subjectNotesTab.addEventListener("click", function () {
+    switchNoteType("subject");
+});
 
-closeNoteModal.addEventListener(
-    "click",
-    closeNoteModalWindow
-);
+personalNotesTab.addEventListener("click", function () {
+    switchNoteType("personal");
+});
 
+noteTypeInput.addEventListener("change", updateCourseField);
 
-cancelNoteButton.addEventListener(
-    "click",
-    closeNoteModalWindow
-);
-
-
-subjectNotesTab.addEventListener(
-    "click",
-    function () {
-
-        switchNoteType("subject");
-
-    }
-);
-
-
-personalNotesTab.addEventListener(
-    "click",
-    function () {
-
-        switchNoteType("personal");
-
-    }
-);
-
-
-noteTypeInput.addEventListener(
-    "change",
-    updateCourseField
-);
-
-
-notesSearch.addEventListener(
-    "input",
-    renderNotes
-);
-
+notesSearch.addEventListener("input", renderNotes);
 
 // Close modal when clicking outside
 
-noteModal.addEventListener(
-    "click",
-    function (event) {
-
-        if (event.target === noteModal) {
-
-            closeNoteModalWindow();
-
-        }
-
+noteModal.addEventListener("click", function (event) {
+    if (event.target === noteModal) {
+        closeNoteModalWindow();
     }
-);
+});
 
-
-// =========================
 // INITIAL SETUP
-// =========================
 
 loadCourseOptions();
-
 updateCourseField();
-
 renderNotes();
+
+// Notes server se laao
+loadNotes();
