@@ -227,3 +227,35 @@ if (searchInput) {
 
 // Page khulte hi tasks laao
 loadTasks();
+// Dashboard: poori attendance ka percent (sirf index.html pe dikhta hai)
+async function loadDashboardAttendance() {
+    const attendanceStat = document.querySelector("#dashboard-attendance");
+
+    if (!attendanceStat) {
+        return;
+    }
+
+    try {
+        const records = await api.get("/api/attendance");
+
+        // sirf Present aur Absent ginte hain, No Class nahi
+        const counted = records.filter(function (record) {
+            return record.status === "Present" || record.status === "Absent";
+        });
+
+        if (counted.length === 0) {
+            attendanceStat.textContent = "N/A";
+            return;
+        }
+
+        const present = counted.filter(function (record) {
+            return record.status === "Present";
+        }).length;
+
+        attendanceStat.textContent = Math.round((present / counted.length) * 100) + "%";
+    } catch (err) {
+        attendanceStat.textContent = "--";
+    }
+}
+
+loadDashboardAttendance();

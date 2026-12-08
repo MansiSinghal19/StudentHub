@@ -1,312 +1,169 @@
-console.log("Analytics JavaScript is connected!");
+/* HELPERS */
+
+// Text ko HTML mein safe tareeke se dikhane ke liye
+function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text === null || text === undefined ? "" : text;
+    return div.innerHTML;
+}
+
+function setText(id, value) {
+    document.getElementById(id).textContent = value;
+}
 
 /* TASK ANALYTICS */
 
-function calculateTaskAnalytics() {
-    const tasks = JSON.parse(
-        localStorage.getItem("tasks")
-    ) || [];
-
+function calculateTaskAnalytics(tasks) {
     const totalTasks = tasks.length;
+    const completedTasks = tasks.filter(task => task.completed === true).length;
+    const pendingTasks = totalTasks - completedTasks;
+    const completionPercentage = totalTasks > 0
+        ? Math.round((completedTasks / totalTasks) * 100)
+        : 0;
 
-    const completedTasks = tasks.filter(function (task) {
-        return task.completed === true;
-    }).length;
-
-    const incompleteTasks = totalTasks - completedTasks;
-
-    let completionPercentage = 0;
-
-    if (totalTasks > 0) {
-        completionPercentage = Math.round(
-            (completedTasks / totalTasks) * 100
-        );
-    }
-
-    document.getElementById("total-tasks").textContent = totalTasks;
-
-    document.getElementById("completed-tasks").textContent = completedTasks;
-
-    document.getElementById("pending-tasks").textContent = incompleteTasks;
-
-    document.getElementById("task-completion-percent").textContent = completionPercentage + "%";
+    setText("total-tasks", totalTasks);
+    setText("completed-tasks", completedTasks);
+    setText("pending-tasks", pendingTasks);
+    setText("task-completion-percent", completionPercentage + "%");
 
     const taskDonut = document.getElementById("task-donut");
-
     if (taskDonut) {
-        const completedAngle = completionPercentage * 3.6;
-
-        taskDonut.style.setProperty("--completed-angle",completedAngle + "deg"
-        );
+        taskDonut.style.setProperty("--completed-angle", completionPercentage * 3.6 + "deg");
     }
 }
 
 /* COURSE OVERVIEW */
 
-function calculateCourseOverview() {
-
-    const courseList = typeof courses !== "undefined"? courses: [];
-
-    document.getElementById("total-courses").textContent = courseList.length;
-
+function calculateCourseOverview(courseList) {
     const instructors = new Set();
-
     let currentSemester = 0;
 
-    courseList.forEach(function (course) {
-
-        /* UNIQUE INSTRUCTORS */
-
+    courseList.forEach(course => {
         if (course.instructor) {
-            instructors.add(course.instructor
-            );
+            instructors.add(course.instructor);
         }
 
-        /* CURRENT SEMESTER */
-
+        // sabse bada semester number "current semester" maana jata hai
         const semester = Number(course.semester);
-
         if (!isNaN(semester) && semester > currentSemester) {
-
             currentSemester = semester;
         }
     });
 
-    document.getElementById("total-instructors").textContent = instructors.size;
-
-    document.getElementById("total-semesters").textContent = currentSemester;}
+    setText("total-courses", courseList.length);
+    setText("total-instructors", instructors.size);
+    setText("total-semesters", currentSemester);
+}
 
 /* ATTENDANCE ANALYTICS */
 
-function calculateAttendanceAnalytics() {
+// Ek course ka circle (donut) card banata hai
+function buildAttendanceItem(course, present, total) {
+    const item = document.createElement("div");
+    item.className = "attendance-circle-item";
 
-    const courseList = typeof courses !== "undefined"? courses: [];
+    // data nahi hai to 0% nahi, N/A dikhao
+    const hasData = total > 0;
+    const percentage = hasData ? Math.round((present / total) * 100) : 0;
 
-    const attendanceRecords = JSON.parse(localStorage.getItem("attendanceRecords") ) || [];
+    const donutClass = !hasData
+        ? "no-attendance"
+        : percentage >= 75 ? "attendance-good" : "attendance-low";
 
+    const donutStyle = hasData
+        ? `style="--attendance-angle: ${percentage * 3.6}deg;"`
+        : "";
+
+    const percentText = hasData ? percentage + "%" : "N/A";
+
+    const infoText = hasData
+        ? `${present} of ${total} classes present`
+        : "No attendance data";
+
+    item.innerHTML = `
+        <div class="analytics-donut attendance-donut ${donutClass}" ${donutStyle}>
+            <div class="donut-center">
+                <span class="donut-percentage">${percentText}</span>
+                <span class="donut-label">Attendance</span>
+            </div>
+        </div>
+        <h3 class="attendance-course-name">${escapeHtml(course.name)}</h3>
+        <p class="attendance-class-info">${infoText}</p>
+    `;
+
+    return item;
+}
+
+function calculateAttendanceAnalytics(courseList, attendanceRecords) {
     const container = document.getElementById("course-attendance-container");
-
     container.innerHTML = "";
 
     if (courseList.length === 0) {
-
         container.innerHTML = `
-            <p class="analytics-empty-state">
-                No courses available yet.
-            </p>
+            <p class="analytics-empty-state">No courses available yet.</p>
         `;
         return;
     }
 
-    courseList.forEach(function (course) {
-
-        /*
-           Only Present and Absent records
-           are included.No Class is ignored.
-        */
-
-        const courseRecords =
-            attendanceRecords.filter(
-                function (record) {
-
-                    return (
-                        record.course === course.name &&
-                        (
-                            record.status === "Present" ||
-                            record.status === "Absent"
-                        )
-                    );
-                }
-            );
-
-        const totalLectures =courseRecords.length;
-
-        const presentLectures = courseRecords.filter(function (record) {
-                    return record.status === "Present";
-                }).length;
-
-        let attendancePercentage = 0;
-        if (totalLectures > 0) {
-            attendancePercentage =
-                Math.round(
-                    (
-                        presentLectures /
-                        totalLectures
-                    ) * 100
-                );
-        }
-
-        const attendanceItem = document.createElement("div");
-
-        attendanceItem.className = "attendance-circle-item";
-
-        /*
-           If there is no attendance data, show N/A instead of treating it
-           as actual 0% attendance.
-        */
-
-        if (totalLectures === 0) {
-            attendanceItem.innerHTML = `
-                <div
-                    class="analytics-donut attendance-donut no-attendance">
-
-                    <div class="donut-center">
-
-                        <span class="donut-percentage">
-                            N/A
-                        </span>
-
-                        <span class="donut-label">
-                            Attendance
-                        </span>
-
-                    </div>
-
-                </div>
-
-
-                <h3 class="attendance-course-name">
-                    ${course.name}
-                </h3>
-
-                <p class="attendance-class-info">
-                    No attendance data
-                </p>
-            `;
-        }
-         else {
-            const statusClass = attendancePercentage >= 75
-                    ? "attendance-good": "attendance-low";
-
-            const attendanceAngle = attendancePercentage * 3.6;
-
-            attendanceItem.innerHTML = `
-                <div
-                    class="analytics-donut attendance-donut ${statusClass}"
-                    style="--attendance-angle: ${attendanceAngle}deg;" >
-
-                    <div class="donut-center">
-
-                        <span class="donut-percentage">
-                            ${attendancePercentage}%
-                        </span>
-
-                        <span class="donut-label">
-                            Attendance
-                        </span>
-
-                    </div>
-
-                </div>
-
-                <h3 class="attendance-course-name">
-                    ${course.name}
-                </h3>
-
-                <p class="attendance-class-info">
-                    ${presentLectures}
-                    of
-                    ${totalLectures}
-                    classes present
-                </p>
-            `;
-        }
-
-        container.appendChild(
-            attendanceItem
+    courseList.forEach(course => {
+        // Sirf Present aur Absent ginte hain, No Class nahi
+        const records = attendanceRecords.filter(record =>
+            record.course === course.name &&
+            (record.status === "Present" || record.status === "Absent")
         );
+
+        const present = records.filter(record => record.status === "Present").length;
+
+        container.appendChild(buildAttendanceItem(course, present, records.length));
     });
 }
 
 /* NOTES ANALYTICS */
 
-function calculateNotesAnalytics() {
-
-    const notes = JSON.parse(localStorage.getItem("notes")
-        ) || [];
-
+function calculateNotesAnalytics(notes) {
     const totalNotes = notes.length;
+    const subjectNotes = notes.filter(note => note.type === "subject").length;
+    const personalNotes = notes.filter(note => note.type === "personal").length;
 
-    let subjectNotes = 0;
-    let personalNotes = 0;
-
-    notes.forEach(function (note) {
-
-        /*
-           Different possible property names
-           are supported so the analytics
-           remains compatible with the Notes
-           module.
-        */
-
-        const noteType =note.type ||note.category ||note.noteType ||"";
-
-        const type = String(noteType).toLowerCase().trim();
-
-        if (
-            type === "subject" ||
-            type === "subject note" ||
-            type === "academic"
-        ) {
-            subjectNotes++;
-        }
-
-        else if (
-            type === "personal" ||
-            type === "personal note"
-        ) {
-            personalNotes++;
-        }
-    });
-
-    document.getElementById("total-notes").textContent = totalNotes;
-
-    document.getElementById("notes-total-center").textContent = totalNotes;
-
-    document.getElementById("subject-notes").textContent = subjectNotes;
-
-    document.getElementById("personal-notes").textContent = personalNotes;
+    setText("total-notes", totalNotes);
+    setText("notes-total-center", totalNotes);
+    setText("subject-notes", subjectNotes);
+    setText("personal-notes", personalNotes);
 
     const notesDonut = document.getElementById("notes-donut");
-
     if (!notesDonut) {
         return;
     }
 
     if (totalNotes === 0) {
-        notesDonut.style.setProperty("--subject-angle","0deg" );
-
+        notesDonut.style.setProperty("--subject-angle", "0deg");
         notesDonut.classList.add("no-notes");
-
         return;
     }
 
-    notesDonut.classList.remove(
-        "no-notes"
-    );
-
-    const subjectPercentage =  (subjectNotes /totalNotes) * 100;
-
-    const subjectAngle = subjectPercentage * 3.6;
-
-    notesDonut.style.setProperty("--subject-angle",subjectAngle + "deg");
+    notesDonut.classList.remove("no-notes");
+    notesDonut.style.setProperty("--subject-angle", (subjectNotes / totalNotes) * 360 + "deg");
 }
 
 /* LOAD ALL ANALYTICS */
 
-function loadAnalytics() {
+async function loadAnalytics() {
+    try {
+        // chaaron cheezein ek saath server se laao
+        const [tasks, courseList, attendanceRecords, notes] = await Promise.all([
+            api.get("/api/tasks"),
+            api.get("/api/courses"),
+            api.get("/api/attendance"),
+            api.get("/api/notes")
+        ]);
 
-    calculateTaskAnalytics();
-
-    calculateCourseOverview();
-
-    calculateAttendanceAnalytics();
-
-    calculateNotesAnalytics();
-
+        calculateTaskAnalytics(tasks);
+        calculateCourseOverview(courseList);
+        calculateAttendanceAnalytics(courseList, attendanceRecords);
+        calculateNotesAnalytics(notes);
+    } catch (err) {
+        alert(err.message);
+    }
 }
 
-document.addEventListener(
-    "DOMContentLoaded",
-    loadAnalytics
-);
+document.addEventListener("DOMContentLoaded", loadAnalytics);
