@@ -1,10 +1,9 @@
-console.log("Calendar JavaScript is connected!");
-
 let currentDate = new Date();
 let selectedDate = null;
 let editingEventId = null;
 
-let calendarEvents = JSON.parse(localStorage.getItem("calendarEvents")) || [];
+// Events ab server (database) se aate hain
+let calendarEvents = [];
 
 const calendarGrid = document.getElementById("calendar-grid");
 const calendarMonthYear = document.getElementById("calendar-month-year");
@@ -30,18 +29,34 @@ const closeDateEventsModal = document.getElementById("close-date-events-modal");
 const addEventForDateButton = document.getElementById("add-event-for-date");
 
 
-/* ========================================= */
-/* SAVE EVENTS */
-/* ========================================= */
 
-function saveEvents() {
-    localStorage.setItem("calendarEvents", JSON.stringify(calendarEvents));
+/* HELPERS */
+
+// Text ko HTML mein safe tareeke se dikhane ke liye
+function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text === null || text === undefined ? "" : text;
+    return div.innerHTML;
 }
 
 
-/* ========================================= */
+/* SERVER SE EVENTS LAANA */
+
+async function loadEvents() {
+    try {
+        calendarEvents = await api.get("/api/events");
+    } catch (err) {
+        alert(err.message);
+        calendarEvents = [];
+    }
+
+    renderCalendar();
+    renderUpcomingEvents();
+    checkReminders();
+}
+
+
 /* DATE FUNCTIONS */
-/* ========================================= */
 
 function formatDate(date) {
     const year = date.getFullYear();
@@ -63,9 +78,7 @@ function formatDisplayDate(dateString) {
 }
 
 
-/* ========================================= */
 /* RENDER CALENDAR */
-/* ========================================= */
 
 function renderCalendar() {
     calendarGrid.innerHTML = "";
@@ -115,10 +128,7 @@ function renderCalendar() {
     }
 }
 
-
-/* ========================================= */
 /* SELECTED DATE EVENTS */
-/* ========================================= */
 
 function openDateEvents(dateString) {
     selectedDate = dateString;
@@ -139,8 +149,8 @@ function openDateEvents(dateString) {
 
             eventItem.innerHTML = `
                 <div class="selected-event-info">
-                    <h3>${event.title}</h3>
-                    ${event.description ? `<p>${event.description}</p>` : ""}
+                    <h3>${escapeHtml(event.title)}</h3>
+                    ${event.description ? `<p>${escapeHtml(event.description)}</p>` : ""}
                     <span>Reminder: ${getReminderText(event.reminder)}</span>
                 </div>
 
@@ -165,9 +175,7 @@ function openDateEvents(dateString) {
 }
 
 
-/* ========================================= */
 /* REMINDER TEXT */
-/* ========================================= */
 
 function getReminderText(reminder) {
     const days = Number(reminder);
@@ -181,9 +189,7 @@ function getReminderText(reminder) {
 }
 
 
-/* ========================================= */
 /* ADD EVENT */
-/* ========================================= */
 
 function openAddEventModal(dateString) {
     editingEventId = null;
@@ -197,9 +203,7 @@ function openAddEventModal(dateString) {
 }
 
 
-/* ========================================= */
 /* EDIT EVENT */
-/* ========================================= */
 
 function openEditEvent(eventId) {
     const event = calendarEvents.find(item => item.id === eventId);
@@ -219,18 +223,21 @@ function openEditEvent(eventId) {
 }
 
 
-/* ========================================= */
 /* DELETE EVENT */
-/* ========================================= */
 
-function deleteEvent(eventId) {
+async function deleteEvent(eventId) {
     const confirmDelete = confirm("Are you sure you want to delete this event?");
 
     if (!confirmDelete) return;
 
-    calendarEvents = calendarEvents.filter(event => event.id !== eventId);
+    try {
+        await api.delete("/api/events/" + eventId);
+        calendarEvents = calendarEvents.filter(event => event.id !== eventId);
+    } catch (err) {
+        alert(err.message);
+        return;
+    }
 
-    saveEvents();
     renderCalendar();
     renderUpcomingEvents();
 
@@ -240,9 +247,7 @@ function deleteEvent(eventId) {
 }
 
 
-/* ========================================= */
 /* EDIT / DELETE BUTTONS */
-/* ========================================= */
 
 function attachEventActionButtons() {
     document.querySelectorAll(".edit-calendar-event").forEach(button => {
@@ -259,11 +264,9 @@ function attachEventActionButtons() {
 }
 
 
-/* ========================================= */
 /* SAVE EVENT FORM */
-/* ========================================= */
 
-eventForm.addEventListener("submit", event => {
+eventForm.addEventListener("submit", async event => {
     event.preventDefault();
 
     const title = eventTitle.value.trim();
@@ -273,26 +276,31 @@ eventForm.addEventListener("submit", event => {
 
     if (!title || !date) return;
 
-    if (editingEventId !== null) {
-        const existingEvent = calendarEvents.find(item => item.id === editingEventId);
+    const data = { title, description, date, reminder };
 
-        if (existingEvent) {
-            existingEvent.title = title;
-            existingEvent.description = description;
-            existingEvent.date = date;
-            existingEvent.reminder = reminder;
+    // dobara click se duplicate event na bane
+    const submitButton = eventForm.querySelector("button[type='submit']");
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+        if (editingEventId !== null) {
+            const updated = await api.patch("/api/events/" + editingEventId, data);
+            const index = calendarEvents.findIndex(item => item.id === editingEventId);
+
+            if (index !== -1) {
+                calendarEvents[index] = updated;
+            }
+        } else {
+            const created = await api.post("/api/events", data);
+            calendarEvents.push(created);
         }
-    } else {
-        calendarEvents.push({
-            id: Date.now(),
-            title,
-            description,
-            date,
-            reminder
-        });
+    } catch (err) {
+        alert(err.message);
+        if (submitButton) submitButton.disabled = false;
+        return;
     }
 
-    saveEvents();
+    if (submitButton) submitButton.disabled = false;
 
     eventModal.classList.remove("show");
     editingEventId = null;
@@ -306,9 +314,7 @@ eventForm.addEventListener("submit", event => {
 });
 
 
-/* ========================================= */
 /* UPCOMING EVENTS */
-/* ========================================= */
 
 function renderUpcomingEvents() {
     upcomingEventsList.innerHTML = "";
@@ -358,7 +364,7 @@ function renderUpcomingEvents() {
             </div>
 
             <div class="upcoming-event-info">
-                <h3>${event.title}</h3>
+                <h3>${escapeHtml(event.title)}</h3>
                 <p>${relativeText}</p>
             </div>
         `;
@@ -368,9 +374,7 @@ function renderUpcomingEvents() {
 }
 
 
-/* ========================================= */
 /* REMINDER CHECK */
-/* ========================================= */
 
 function checkReminders() {
     const today = new Date();
@@ -406,9 +410,7 @@ function checkReminders() {
 }
 
 
-/* ========================================= */
 /* MONTH NAVIGATION */
-/* ========================================= */
 
 previousMonthButton.addEventListener("click", () => {
     currentDate.setMonth(currentDate.getMonth() - 1);
@@ -428,9 +430,7 @@ todayButton.addEventListener("click", () => {
 });
 
 
-/* ========================================= */
 /* MODAL BUTTONS */
-/* ========================================= */
 
 closeEventModal.addEventListener("click", () => {
     eventModal.classList.remove("show");
@@ -449,13 +449,11 @@ addEventForDateButton.addEventListener("click", () => {
     openAddEventModal(selectedDate);
 });
 
-
-/* ========================================= */
 /* INITIAL LOAD */
-/* ========================================= */
 
 document.addEventListener("DOMContentLoaded", () => {
+    // pehle khali calendar dikhao, phir events server se laao
     renderCalendar();
     renderUpcomingEvents();
-    checkReminders();
+    loadEvents();
 });
