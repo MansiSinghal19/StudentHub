@@ -1,8 +1,11 @@
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
 const pool = require("./db");
 const coursesRouter = require("./routes/courseRoutes");
-const timetableRouter = require("./routes/timetableRoutes");     
+const timetableRouter = require("./routes/timetableRoutes");
 const attendanceRouter = require("./routes/attendanceRoutes");
 const noteRouter = require("./routes/noteRoutes");
 const eventRouter = require("./routes/eventRoutes");
@@ -13,14 +16,41 @@ if (!process.env.JWT_SECRET) {
   console.error("JWT_SECRET is missing in .env");
   process.exit(1);
 }
-const app = express();
-const PORT = 3000;
 
+const app = express();
+const PORT = process.env.PORT || 3000;
+const isProduction = process.env.NODE_ENV === "production";
 
 const TASK_COLUMNS = `id, title, priority, COALESCE(due_date::text, '') AS "dueDate", completed`;
 
-app.use(cors());
-app.use(express.json());
+// Online hosting ke proxy ke peeche asli IP pehchanne ke liye
+if (isProduction) {
+  app.set("trust proxy", 1);
+}
+
+// Surakshaa ke headers
+app.use(helmet({ contentSecurityPolicy: false }));
+
+// CORS sirf development mein chahiye (frontend 5500 pe, backend 3000 pe).
+// Online ek hi address se sab chalta hai, to CORS ki zaroorat nahi.
+if (!isProduction) {
+  app.use(cors());
+}
+
+app.use(express.json({ limit: "100kb" }));
+
+// Login aur signup ki bahut zyada koshish rokna
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many attempts. Please try again in a few minutes." },
+});
+
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/register", authLimiter);
+
 app.use("/api/auth", authRouter);
 app.use("/api/tasks", requireAuth);
 app.use("/api/courses", requireAuth, coursesRouter);
@@ -28,6 +58,7 @@ app.use("/api/timetable", requireAuth, timetableRouter);
 app.use("/api/attendance", requireAuth, attendanceRouter);
 app.use("/api/notes", requireAuth, noteRouter);
 app.use("/api/events", requireAuth, eventRouter);
+
 // READ: saare tasks
 app.get("/api/tasks", async (req, res) => {
   try {
@@ -131,8 +162,16 @@ app.get("/api/health/db", async (req, res) => {
 });
 
 app.get("/api/health", (req, res) => {
-  res.json({ status: "ok", message: "StudentHub server is running with nodemon" });
+  res.json({ status: "ok", message: "StudentHub server is running" });
 });
+
+// Jo /api route nahi mila uske liye JSON error
+app.use("/api", (req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
+// Frontend ki files dikhana (sirf frontend folder, backend nahi)
+app.use(express.static(path.join(__dirname, "..", "frontend")));
 
 app.listen(PORT, (err) => {
   if (err) {
