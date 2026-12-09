@@ -2967,3 +2967,36 @@ main{
         font-size: 11px;
     }
 }
+
+/* MOBILE: sidebar upar ek patti ban jaye */
+@media (max-width: 768px) {
+    .app-layout {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 12px;
+        border-right: none;
+        border-bottom: 1px solid #1e293b;
+    }
+
+    .sidebar ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .sidebar li {
+        margin-bottom: 0;
+    }
+
+    .nav-link {
+        padding: 8px 12px;
+    }
+
+    .dashboard {
+        padding: 20px 16px;
+    }
+}
