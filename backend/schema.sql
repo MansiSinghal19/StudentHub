@@ -67,6 +67,10 @@ CREATE TABLE calendar_events (
   reminder INT DEFAULT 1
 );
 
--- Login Din 6 mein banega. Tab tak ek temporary user se kaam chalayenge.
-INSERT INTO users (name, email, password_hash)
-VALUES ('Dev User', 'dev@studenthub.local', 'placeholder');
+-- Indexes keep per-user queries fast as data grows
+CREATE INDEX idx_tasks_user ON tasks(user_id);
+CREATE INDEX idx_courses_user ON courses(user_id);
+CREATE INDEX idx_timetable_user ON timetable_entries(user_id);
+CREATE INDEX idx_attendance_user_date ON attendance_records(user_id, date);
+CREATE INDEX idx_notes_user ON notes(user_id);
+CREATE INDEX idx_events_user_date ON calendar_events(user_id, event_date);
